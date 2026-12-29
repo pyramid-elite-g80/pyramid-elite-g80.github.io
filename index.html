@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<html lang="en"><head><meta charset="utf-8"><meta name="mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-status-bar-style" content="black-translucent"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>Twin Villa G-80 – 3D viewer</title>
 <style>
  html,body{margin:0;height:100%;background:#cfe3f7;font-family:system-ui,Segoe UI,Arial,sans-serif;overflow:hidden}
@@ -26,9 +26,13 @@
  body.ui-off .bar,body.ui-off .panel,body.ui-off h1,body.ui-off #cap{display:none}
  body.ui-off #uit{opacity:.45}
  #wm{position:fixed;top:14px;right:16px;font-size:13px;font-weight:600;letter-spacing:.5px;color:rgba(20,40,70,.55);text-shadow:0 1px 2px rgba(255,255,255,.6);pointer-events:none;user-select:none;z-index:4}
+ #stopb{display:none;position:fixed;top:14px;left:50%;transform:translateX(-50%);background:rgba(192,57,43,.92);color:#fff;font-weight:600;padding:8px 16px;border-radius:20px;box-shadow:0 3px 12px rgba(0,0,0,.3);z-index:6}
+ body.touring .bar,body.touring .panel,body.touring h1,body.touring #uit{display:none}
+ body.touring #stopb{display:block}
 </style></head><body>
 <canvas id="c"></canvas>
 <h1>Twin Villa G-80 <small>G+1, 4 BHK · Unofficial 3D visualisation</small></h1>
+<button id="stopb">&#9632; Stop tour</button>
 <div id="wm">&copy; Parag Nirwan</div>
 <button id="uit" title="Show / hide controls">&#9776;</button>
 <div id="fade"></div><div id="cap"></div>
@@ -126,8 +130,14 @@ let tour=null; const tourBtn=document.getElementById('tour'), fadeEl=document.ge
 const ease=t=>t<.5?2*t*t:1-Math.pow(-2*t+2,2)/2;
 SEGS.forEach(sg=>{sg.cp=new THREE.CatmullRomCurve3(sg.pos,false,'centripetal');sg.ct=new THREE.CatmullRomCurve3(sg.tgt,false,'centripetal')});
 function beginSeg(i){const sg=SEGS[i];setView(sg.view,true);camera.fov=sg.fov;camera.updateProjectionMatrix();capEl.textContent=sg.cap;capEl.style.opacity=1;fadeEl.style.opacity=0}
-function startTour(){frontDoor(true);controls.enabled=false;controls.autoRotate=false;const i0=+(new URLSearchParams(location.search).get('seg')||0);tour={i:i0,t0:performance.now(),sw:false};tourBtn.classList.add('on');tourBtn.innerHTML='&#9632; Stop tour';beginSeg(i0)}
-function stopTour(){if(!tour)return;frontDoor(false);tour=null;controls.enabled=true;tourBtn.classList.remove('on');tourBtn.innerHTML='&#9654; House tour';capEl.style.opacity=0;fadeEl.style.opacity=0;camera.fov=40;camera.updateProjectionMatrix();frame()}
+const rootEl=document.documentElement;
+function enterFs(){try{const f=rootEl.requestFullscreen||rootEl.webkitRequestFullscreen;if(f&&!document.fullscreenElement&&!document.webkitFullscreenElement){const p=f.call(rootEl,{navigationUI:'hide'});if(p&&p.catch)p.catch(()=>{})}}catch(e){}}
+function exitFs(){try{if(document.fullscreenElement||document.webkitFullscreenElement){const f=document.exitFullscreen||document.webkitExitFullscreen;const p=f.call(document);if(p&&p.catch)p.catch(()=>{})}}catch(e){}}
+function onFs(){if(!document.fullscreenElement&&!document.webkitFullscreenElement&&tour)stopTour()}
+document.addEventListener('fullscreenchange',onFs);document.addEventListener('webkitfullscreenchange',onFs);
+document.getElementById('stopb').onclick=e=>{e.stopPropagation();stopTour()};
+function startTour(){enterFs();document.body.classList.add('touring');frontDoor(true);controls.enabled=false;controls.autoRotate=false;const i0=+(new URLSearchParams(location.search).get('seg')||0);tour={i:i0,t0:performance.now(),sw:false};tourBtn.classList.add('on');tourBtn.innerHTML='&#9632; Stop tour';beginSeg(i0)}
+function stopTour(){if(!tour)return;document.body.classList.remove('touring');exitFs();frontDoor(false);tour=null;controls.enabled=true;tourBtn.classList.remove('on');tourBtn.innerHTML='&#9654; House tour';capEl.style.opacity=0;fadeEl.style.opacity=0;camera.fov=40;camera.updateProjectionMatrix();frame()}
 function tickTour(now){
   if(!tour)return; const sg=SEGS[tour.i]; const e=(now-tour.t0)/1000; let u=Math.max(0,Math.min(1,e/sg.dur));
   if(e>sg.dur-0.6&&!tour.sw){tour.sw=true;fadeEl.style.opacity=(tour.i<SEGS.length-1&&!sg.nofade)?1:0}
