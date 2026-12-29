@@ -37,7 +37,7 @@
 <button id="uit" title="Show / hide controls">&#9776;</button>
 <div id="fade"></div><div id="cap"></div>
 <div class="bar"><button data-v="ground" class="on">Ground floor</button><button data-v="first">1st floor</button><button data-v="terrace">Terrace</button><button data-v="all">Complete model</button><button id="tour" class="tour">&#9654; House tour</button></div>
-<div class="panel"><label><input type="checkbox" id="explode"> Exploded view (whole house)</label><label><input type="checkbox" id="rot"> Auto-rotate</label></div>
+<div class="panel"><label><input type="checkbox" id="explode"> Exploded view (whole house)</label><label><input type="checkbox" id="rot"> Auto-rotate</label><label><input type="checkbox" id="night"> Night mode</label></div>
 <div id="load">Loading model…</div>
 <script type="importmap">{"imports":{"three":"https://unpkg.com/three@0.160.0/build/three.module.js","three/addons/":"https://unpkg.com/three@0.160.0/examples/jsm/"}}</script>
 <script type="module">
@@ -51,7 +51,7 @@ renderer.shadowMap.enabled=true; renderer.shadowMap.type=THREE.PCFSoftShadowMap;
 const scene=new THREE.Scene(); scene.background=new THREE.Color(0xcfe3f7);
 const camera=new THREE.PerspectiveCamera(40,1,0.1,500);
 const controls=new OrbitControls(camera,canvas); controls.enableDamping=true; controls.maxPolarAngle=Math.PI*0.495;
-scene.add(new THREE.HemisphereLight(0xffffff,0x9a9a8a,1.25));
+const hemi=new THREE.HemisphereLight(0xffffff,0x9a9a8a,1.25); scene.add(hemi);
 const sun=new THREE.DirectionalLight(0xffffff,2.2); sun.position.set(14,26,10); sun.castShadow=true;
 sun.shadow.mapSize.set(2048,2048); const sc=sun.shadow.camera; sc.left=-16;sc.right=16;sc.top=16;sc.bottom=-16;sc.near=1;sc.far=90; sun.shadow.bias=-0.0006; sun.shadow.normalBias=0.04;
 scene.add(sun); scene.add(sun.target);
@@ -59,7 +59,8 @@ const root=new THREE.Group(); scene.add(root);  // glTF is already Y-up
 const groups={}; const loader=new GLTFLoader();
 const files={ground:'ground.glb',first:'first.glb',terrace:'terrace.glb'};
 const FL=3.37, FT=FL+3.2;
-function prep(o){o.traverse(n=>{if(n.isMesh){n.castShadow=true;n.receiveShadow=true;const ms=Array.isArray(n.material)?n.material:[n.material];ms.forEach(m=>{const flat={'Plaster white wall':0xe8e7e2,'G_StoneDark':0x4b4b50,'Stone wall':0x8b8882,'G_Grass':0x5c9f3f,'G_Grass_Tuft':0x6db04c,'G_Paving':0xcab698,'G_Floor_Tile':0xd9d8d3}[m.name]; if(flat!==undefined){m.map=null;m.normalMap=null;m.bumpMap=null;m.roughnessMap=null;m.color.setHex(flat);m.roughness=0.9;m.needsUpdate=true} m.side=THREE.DoubleSide;if(m.transparent){m.depthWrite=false;m.shadowSide=null}})}})}
+const glassMats=[];
+function prep(o){o.traverse(n=>{if(n.isMesh){n.castShadow=true;n.receiveShadow=true;const ms=Array.isArray(n.material)?n.material:[n.material];ms.forEach(m=>{if(m.name==='G_Glass'&&!glassMats.includes(m))glassMats.push(m);const flat={'Plaster white wall':0xe8e7e2,'G_StoneDark':0x4b4b50,'Stone wall':0x8b8882,'G_Grass':0x5c9f3f,'G_Grass_Tuft':0x6db04c,'G_Paving':0xcab698,'G_Floor_Tile':0xd9d8d3}[m.name]; if(flat!==undefined){m.map=null;m.normalMap=null;m.bumpMap=null;m.roughnessMap=null;m.color.setHex(flat);m.roughness=0.9;m.needsUpdate=true} m.side=THREE.DoubleSide;if(m.transparent){m.depthWrite=false;m.shadowSide=null}})}})}
 await Promise.all(Object.entries(files).map(([k,f])=>new Promise((res,rej)=>loader.load(f,g=>{prep(g.scene);groups[k]=g.scene;root.add(g.scene);res()},undefined,rej))));
 document.getElementById('load').style.opacity=0; setTimeout(()=>document.getElementById('load').remove(),500);
 // front door: shown closed normally, swung open only during the house tour
@@ -93,11 +94,47 @@ function resize(){renderer.setSize(innerWidth,innerHeight,false);camera.aspect=i
 addEventListener('resize',resize); resize(); setView('ground');
 const q=new URLSearchParams(location.search).get('view'); if(q&&files[q]||q==='all') setView(q);
 
+
 // ---------------------------------------------------------------- guided house tour
 // waypoints are given in Blender metres (x, y, z-up); converted to three.js (x, z, -y)
 const B=(x,y,z)=>new THREE.Vector3(x,z,-y);
 const EYE=1.65, F1=3.37+1.65;
 const G=(x,y)=>B(x,y,EYE), F=(x,y)=>B(x,y,F1);
+// ---------------------------------------------------------------- night mode: dark sky, moonlight and warm-white lamps
+// [floor, x, y, ceiling z, intensity, extra]; rooms get 2 softer lights instead of one hot one; "extra" lights are skipped on small phones
+const LAMPS=[['ground',-4.8,-3.9,3.16,5],['ground',-3.3,-2.4,3.16,5,1],['ground',-1.2,-4.0,3.16,4],['ground',-1.0,-5.4,3.20,3],['ground',-4.5,1.6,3.16,5],['ground',-3.3,2.8,3.16,5,1],['ground',-4.3,-0.4,3.16,3],
+ ['ground',-0.6,1.2,3.16,5],['ground',0.7,2.0,3.16,5,1],['ground',0.0,-1.4,3.16,4],['ground',2.4,1.8,3.20,3],
+ ['first',-1.1,-2.3,6.36,4],['first',-1.1,-0.8,6.36,4,1],['first',-4.6,-3.4,6.36,5],['first',-3.2,-2.4,6.36,5,1],['first',-4.6,1.6,6.36,5],['first',-3.3,2.8,6.36,5,1],['first',-0.5,1.4,6.36,5],['first',0.9,2.6,6.36,5,1],
+ ['first',-3.0,-5.6,6.36,3],['first',2.4,1.8,6.36,3],['terrace',-4.0,-5.2,9.0,3],['terrace',2.5,1.8,9.0,3]];
+const smallScreen=innerWidth<700;
+// flush ceiling downlights: a tiny emissive disc stuck to the ceiling plus a point light a little below it
+const lampObjs=[]; const discGeo=new THREE.CircleGeometry(0.085,16), discMat=new THREE.MeshBasicMaterial({color:0xfff0d2});
+for(const [k,x,y,z,I,extra] of LAMPS){if(extra&&smallScreen)continue; const g=new THREE.Group(); g.position.copy(B(x,y,z));
+  const l=new THREE.PointLight(0xffc477,I,7,2); l.position.y=-0.7; g.add(l);
+  const d=new THREE.Mesh(discGeo,discMat); d.rotation.x=Math.PI/2; d.position.y=-0.004; g.add(d); g.visible=false; groups[k].add(g); lampObjs.push(g)}
+// stars + moon: a camera-centred sky dome, shown only at night
+const sky=new THREE.Group(); sky.visible=false; scene.add(sky);
+{const N=1400,pos=new Float32Array(N*3),col=new Float32Array(N*3);
+ for(let i=0;i<N;i++){const u=Math.random(),v=Math.random(),th=2*Math.PI*u,ph=Math.acos(1-1.05*v),r=90;
+  pos[i*3]=r*Math.sin(ph)*Math.cos(th);pos[i*3+1]=r*Math.cos(ph);pos[i*3+2]=r*Math.sin(ph)*Math.sin(th);
+  const b=0.45+0.55*Math.random(),t=Math.random();col[i*3]=b*(0.85+0.15*t);col[i*3+1]=b*(0.9+0.1*t);col[i*3+2]=b}
+ const gm=new THREE.BufferGeometry();gm.setAttribute('position',new THREE.BufferAttribute(pos,3));gm.setAttribute('color',new THREE.BufferAttribute(col,3));
+ const pts=new THREE.Points(gm,new THREE.PointsMaterial({size:2.2,sizeAttenuation:false,vertexColors:true,depthWrite:false,fog:false,transparent:true}));pts.frustumCulled=false;pts.renderOrder=-2;sky.add(pts);
+ const moon=new THREE.Mesh(new THREE.CircleGeometry(3.2,32),new THREE.MeshBasicMaterial({color:0xf4f1e4,depthWrite:false,fog:false}));
+ const md=new THREE.Vector3(-0.45,0.62,-0.64).normalize().multiplyScalar(85);moon.position.copy(md);moon.lookAt(0,0,0);moon.renderOrder=-1;sky.add(moon)}
+function setNight(on){
+  document.body.classList.toggle('night',on); scene.background.setHex(on?0x0a1430:0xcfe3f7);
+  hemi.color.setHex(on?0x7f95d6:0xffffff); hemi.groundColor.setHex(on?0x1b2236:0x9a9a8a); hemi.intensity=on?0.4:1.25;
+  sun.color.setHex(on?0x9fb4ff:0xffffff); sun.intensity=on?0.8:2.2;
+  lampObjs.forEach(g=>g.visible=on); sky.visible=on;
+  glassMats.forEach(m=>{m.emissive.setHex(0xffb860); m.emissiveIntensity=on?0.5:0; m.needsUpdate=true});
+  document.getElementById('night').checked=on;
+}
+document.getElementById('night').onchange=e=>setNight(e.target.checked);
+addEventListener('keydown',e=>{if(e.key==='n'||e.key==='N')setNight(!document.getElementById('night').checked)});
+if(new URLSearchParams(location.search).has('night'))setNight(true);
+
+
 const SEGS=[
  {view:'all',dur:16,cap:'Twin Villa G-80 – the complete house',fov:50,
   pos:[B(9,-15,8),B(15,0,9.5),B(4,14,10),B(-12,5,9),B(-10,-12,8),B(-1,-17,5)],
@@ -111,9 +148,9 @@ const SEGS=[
  {view:'all',dur:15,cap:'Backyard',fov:70,lin:true,
   pos:[B(4.5,8.0,3.6),B(2.0,8.0,3.4),B(-1,8.0,3.4),B(-3.5,8.0,3.4),B(-6.5,7.0,3.6)],
   tgt:[B(3,4.5,0.8),B(0.5,4.5,0.8),B(-2,4.2,1.0),B(-4,4.2,1.0),B(-4.5,3.5,1.5)]},
- {view:'ground',dur:52,cap:'Ground floor – entrance, living room, bathroom and kitchen',fov:85,
-  pos:[G(-1,-8.5),G(-1,-5.8),G(-1,-4.3),G(-2.3,-4.2),G(-3,-3.4),G(-2.8,-2),G(-2.7,-.8),G(-3.3,-.7),G(-4.3,-.7),G(-3,-.7),G(-1.4,-.3),G(-.9,.3),G(-.9,1.5),G(-.9,.2),G(-1.2,-1),G(-1.5,-1.9)],
-  tgt:[G(-1,-4),G(-1,-3.8),G(-1.9,-4.2),G(-3.2,-3.4),G(-2.9,-1.5),G(-4.5,-.7),G(-4.5,-.7),G(-5.3,-.7),G(-5.3,-.9),G(-1.5,-.3),G(-.8,.6),G(-.9,1.8),G(-.2,2.4),G(-1.3,-1.2),G(-1.5,-2.3),G(-1.5,-2.5)]},
+ {view:'ground',dur:66,cap:'Ground floor – entrance, living room, bathroom, bedroom and kitchen',fov:85,
+  pos:[G(-1,-8.5),G(-1,-5.8),G(-1,-4.3),G(-2.3,-4.2),G(-3,-3.4),G(-2.8,-2),G(-2.7,-.8),G(-3.3,-.7),G(-4.3,-.7),G(-3,-.7),G(-2.5,-.3),G(-2.5,.9),G(-3.3,2.0),G(-4.0,2.3),G(-2.5,.6),G(-1.4,-.3),G(-.9,.3),G(-.9,1.5),G(-.9,.2),G(-1.2,-1),G(-1.5,-1.9)],
+  tgt:[G(-1,-4),G(-1,-3.8),G(-1.9,-4.2),G(-3.2,-3.4),G(-2.9,-1.5),G(-4.5,-.7),G(-4.5,-.7),G(-5.3,-.7),G(-5.3,-.9),G(-1.5,-.3),G(-3.0,1.5),G(-4.5,2.2),G(-5.3,2.6),G(-2.6,.8),G(-1.8,-.2),G(-.8,.6),G(-.9,1.8),G(-.2,2.4),G(-1.3,-1.2),G(-1.5,-2.3),G(-1.5,-2.5)]},
  {view:'all',dur:18,cap:'Taking the stairs to the first floor',fov:80,nofade:true,
   pos:[B(-1.5,-1.9,1.65),B(-1.55,-2.25,1.83),B(-1.6,-2.65,2.0),B(-1.25,-2.75,2.18),B(-.8,-2.56,2.36),B(-.4,-2.56,2.71),B(0,-2.56,3.06),B(.4,-2.56,3.24),B(.8,-2.4,3.42),B(.8,-1.6,3.95),B(.8,-.6,4.65),B(.8,0,5.02)],
   tgt:[B(-1.5,-2.5,1.7),B(-1,-2.56,2.3),B(-.7,-2.56,2.6),B(-.3,-2.56,2.9),B(.3,-2.56,3),B(.6,-2.56,3.4),B(.8,-2.3,3.8),B(.8,-2,3.9),B(.8,-1.5,4.2),B(.8,-.5,4.9),B(.8,.5,5.3),B(0,0,5.02)]},
@@ -148,5 +185,5 @@ const uit=document.getElementById('uit'); const toggleUI=()=>document.body.class
 tourBtn.onclick=()=>tour?stopTour():startTour();
 canvas.addEventListener('pointerdown',()=>{if(tour)stopTour()}); /* the canvas only, so the UI toggle never interrupts the tour */
 if(new URLSearchParams(location.search).get('tour')!==null) startTour();
-(function loop(now){requestAnimationFrame(loop);if(tour)tickTour(now);else controls.update();renderer.render(scene,camera)})(0);
+(function loop(now){requestAnimationFrame(loop);if(tour)tickTour(now);else controls.update();sky.position.copy(camera.position);renderer.render(scene,camera)})(0);
 </script></body></html>
