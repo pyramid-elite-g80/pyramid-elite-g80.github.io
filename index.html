@@ -22,9 +22,15 @@
   .panel{left:10px;bottom:10px;font-size:12px;padding:8px 10px}
   #cap{bottom:92px;font-size:14px;padding:8px 14px;width:max-content;max-width:90vw;text-align:center}
  }
+ #uit{position:fixed;right:12px;bottom:12px;width:44px;height:44px;border-radius:50%;padding:0;font-size:20px;background:rgba(255,255,255,.92);box-shadow:0 3px 12px rgba(0,0,0,.25);z-index:5}
+ body.ui-off .bar,body.ui-off .panel,body.ui-off h1,body.ui-off #cap{display:none}
+ body.ui-off #uit{opacity:.45}
+ #wm{position:fixed;top:14px;right:16px;font-size:13px;font-weight:600;letter-spacing:.5px;color:rgba(20,40,70,.55);text-shadow:0 1px 2px rgba(255,255,255,.6);pointer-events:none;user-select:none;z-index:4}
 </style></head><body>
 <canvas id="c"></canvas>
 <h1>Twin Villa G-80 <small>G+1, 4 BHK · Unofficial 3D visualisation</small></h1>
+<div id="wm">&copy; Parag Nirwan</div>
+<button id="uit" title="Show / hide controls">&#9776;</button>
 <div id="fade"></div><div id="cap"></div>
 <div class="bar"><button data-v="ground" class="on">Ground floor</button><button data-v="first">1st floor</button><button data-v="terrace">Terrace</button><button data-v="all">Complete model</button><button id="tour" class="tour">&#9654; House tour</button></div>
 <div class="panel"><label><input type="checkbox" id="explode"> Exploded view (whole house)</label><label><input type="checkbox" id="rot"> Auto-rotate</label></div>
@@ -128,8 +134,9 @@ function tickTour(now){
   if(e>=sg.dur){ if(tour.i>=SEGS.length-1){stopTour();return} tour.i++;tour.t0=now;tour.sw=false;beginSeg(tour.i);return }
   const k=sg.lin?u:ease(u); camera.position.copy(sg.cp.getPoint(k)); camera.lookAt(sg.ct.getPoint(k));
 }
+const uit=document.getElementById('uit'); const toggleUI=()=>document.body.classList.toggle('ui-off'); uit.onclick=e=>{e.stopPropagation();toggleUI()}; addEventListener('keydown',e=>{if(e.key==='h'||e.key==='H')toggleUI()});
 tourBtn.onclick=()=>tour?stopTour():startTour();
-canvas.addEventListener('pointerdown',()=>{if(tour)stopTour()});
+canvas.addEventListener('pointerdown',()=>{if(tour)stopTour()}); /* the canvas only, so the UI toggle never interrupts the tour */
 if(new URLSearchParams(location.search).get('tour')!==null) startTour();
 (function loop(now){requestAnimationFrame(loop);if(tour)tickTour(now);else controls.update();renderer.render(scene,camera)})(0);
 </script></body></html>
