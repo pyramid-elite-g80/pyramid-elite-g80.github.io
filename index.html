@@ -29,16 +29,22 @@
  #stopb{display:none;position:fixed;top:14px;left:50%;transform:translateX(-50%);background:rgba(192,57,43,.92);color:#fff;font-weight:600;padding:8px 16px;border-radius:20px;box-shadow:0 3px 12px rgba(0,0,0,.3);z-index:6}
  body.touring .bar,body.touring .panel,body.touring h1,body.touring #uit{display:none}
  body.touring #stopb{display:block}
+ .spin{width:42px;height:42px;border:4px solid rgba(255,255,255,.25);border-top-color:#ffd9a0;border-radius:50%;animation:sp .8s linear infinite}
+ #load .spin{border-color:rgba(31,95,174,.2);border-top-color:#1f5fae;margin-right:14px}
+ #nspin{position:fixed;inset:0;display:none;flex-direction:column;gap:14px;align-items:center;justify-content:center;background:rgba(6,12,30,.55);color:#fff;font-size:16px;z-index:20}
+ #nspin.on{display:flex}
+ @keyframes sp{to{transform:rotate(360deg)}}
 </style></head><body>
 <canvas id="c"></canvas>
 <h1>Twin Villa G-80 <small>G+1, 4 BHK · Unofficial 3D visualisation</small></h1>
 <button id="stopb">&#9632; Stop tour</button>
 <div id="wm">&copy; Parag Nirwan</div>
 <button id="uit" title="Show / hide controls">&#9776;</button>
+<div id="nspin"><div class="spin"></div><div id="nmsg">Switching lights…</div></div>
 <div id="fade"></div><div id="cap"></div>
 <div class="bar"><button data-v="ground" class="on">Ground floor</button><button data-v="first">1st floor</button><button data-v="terrace">Terrace</button><button data-v="all">Complete model</button><button id="tour" class="tour">&#9654; House tour</button></div>
 <div class="panel"><label><input type="checkbox" id="explode"> Exploded view (whole house)</label><label><input type="checkbox" id="rot"> Auto-rotate</label><label><input type="checkbox" id="night"> Night mode</label></div>
-<div id="load">Loading model…</div>
+<div id="load"><div class="spin"></div>Loading model…</div>
 <script type="importmap">{"imports":{"three":"https://unpkg.com/three@0.160.0/build/three.module.js","three/addons/":"https://unpkg.com/three@0.160.0/examples/jsm/"}}</script>
 <script type="module">
 import * as THREE from 'three';
@@ -71,7 +77,7 @@ const frontClosed=new THREE.Group();
  frontClosed.add(leaf,hd);frontClosed.position.set(-0.985,0.03,4.87);groups.ground.add(frontClosed)}
 function frontDoor(open){frontOpen.forEach(n=>n.visible=open);frontClosed.visible=!open}
 frontDoor(false);
-let view='ground';
+let view='all';
 function frame(){
   const box=new THREE.Box3(); for(const k in groups) if(groups[k].visible) box.expandByObject(groups[k]);
   const size=box.getSize(new THREE.Vector3()), c=box.getCenter(new THREE.Vector3());
@@ -91,7 +97,7 @@ document.querySelectorAll('.bar button[data-v]').forEach(b=>b.onclick=()=>{stopT
 document.getElementById('explode').onchange=()=>{applyExplode();frame()};
 document.getElementById('rot').onchange=e=>controls.autoRotate=e.target.checked; controls.autoRotateSpeed=1.2;
 function resize(){renderer.setSize(innerWidth,innerHeight,false);camera.aspect=innerWidth/innerHeight;camera.updateProjectionMatrix()}
-addEventListener('resize',resize); resize(); setView('ground');
+addEventListener('resize',resize); resize(); setView('all');
 const q=new URLSearchParams(location.search).get('view'); if(q&&files[q]||q==='all') setView(q);
 
 
@@ -130,9 +136,13 @@ function setNight(on){
   glassMats.forEach(m=>{m.emissive.setHex(0xffb860); m.emissiveIntensity=on?0.5:0; m.needsUpdate=true});
   document.getElementById('night').checked=on;
 }
-document.getElementById('night').onchange=e=>setNight(e.target.checked);
-addEventListener('keydown',e=>{if(e.key==='n'||e.key==='N')setNight(!document.getElementById('night').checked)});
-if(new URLSearchParams(location.search).has('night'))setNight(true);
+function toggleNight(on){
+  const sp=document.getElementById('nspin'); document.getElementById('nmsg').textContent=on?'Loading night mode…':'Switching to day…'; sp.classList.add('on');
+  setTimeout(()=>{setNight(on); renderer.render(scene,camera); requestAnimationFrame(()=>requestAnimationFrame(()=>sp.classList.remove('on')))},80);
+}
+document.getElementById('night').onchange=e=>toggleNight(e.target.checked);
+addEventListener('keydown',e=>{if(e.key==='n'||e.key==='N')toggleNight(!document.getElementById('night').checked)});
+if(new URLSearchParams(location.search).has('night'))toggleNight(true);
 
 
 const SEGS=[
