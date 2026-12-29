@@ -1,0 +1,135 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Twin Villa G-80 – 3D viewer</title>
+<style>
+ html,body{margin:0;height:100%;background:#cfe3f7;font-family:system-ui,Segoe UI,Arial,sans-serif;overflow:hidden}
+ #c{position:fixed;inset:0;width:100%;height:100%;display:block;touch-action:none}
+ .bar{position:fixed;top:16px;left:50%;transform:translateX(-50%);display:flex;gap:6px;background:rgba(255,255,255,.92);padding:6px;border-radius:14px;box-shadow:0 4px 18px rgba(0,0,0,.18)}
+ button{border:0;background:transparent;padding:10px 18px;border-radius:10px;font-size:15px;cursor:pointer;color:#234}
+ button:hover{background:#e6eef8} button.on{background:#1f5fae;color:#fff}
+ h1{position:fixed;left:18px;top:14px;margin:0;font-size:17px;color:#1d3350;font-weight:600}
+ h1 small{display:block;font-weight:400;font-size:12px;opacity:.7}
+ .panel{position:fixed;left:18px;bottom:18px;background:rgba(255,255,255,.92);padding:10px 14px;border-radius:12px;font-size:13px;color:#234;box-shadow:0 4px 18px rgba(0,0,0,.15)}
+ .panel label{display:flex;align-items:center;gap:8px;margin:2px 0}
+ #load{position:fixed;inset:0;display:flex;align-items:center;justify-content:center;font-size:18px;color:#1d3350;background:#cfe3f7;transition:opacity .4s}
+ .tour{background:#e8f1ff;font-weight:600} .tour.on{background:#c0392b;color:#fff}
+ #fade{position:fixed;inset:0;background:#000;opacity:0;pointer-events:none;transition:opacity .6s}
+ #cap{position:fixed;left:50%;bottom:48px;transform:translateX(-50%);background:rgba(20,30,45,.78);color:#fff;padding:10px 22px;border-radius:24px;font-size:17px;letter-spacing:.3px;opacity:0;transition:opacity .5s;pointer-events:none}
+ @media (max-width:640px){
+  .bar{top:58px;flex-wrap:wrap;justify-content:center;max-width:94vw;gap:2px;padding:4px}
+  button{padding:8px 11px;font-size:13px}
+  h1{font-size:15px;left:12px;top:10px}
+  .panel{left:10px;bottom:10px;font-size:12px;padding:8px 10px}
+  #cap{bottom:92px;font-size:14px;padding:8px 14px;width:max-content;max-width:90vw;text-align:center}
+ }
+</style></head><body>
+<canvas id="c"></canvas>
+<h1>Twin Villa G-80 <small>G+1, 4 BHK · Unofficial 3D visualisation</small></h1>
+<div id="fade"></div><div id="cap"></div>
+<div class="bar"><button data-v="ground" class="on">Ground floor</button><button data-v="first">1st floor</button><button data-v="terrace">Terrace</button><button data-v="all">Complete model</button><button id="tour" class="tour">&#9654; House tour</button></div>
+<div class="panel"><label><input type="checkbox" id="explode"> Exploded view (whole house)</label><label><input type="checkbox" id="rot"> Auto-rotate</label></div>
+<div id="load">Loading model…</div>
+<script type="importmap">{"imports":{"three":"https://unpkg.com/three@0.160.0/build/three.module.js","three/addons/":"https://unpkg.com/three@0.160.0/examples/jsm/"}}</script>
+<script type="module">
+import * as THREE from 'three';
+import {OrbitControls} from 'three/addons/controls/OrbitControls.js';
+import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js';
+const canvas=document.getElementById('c');
+const renderer=new THREE.WebGLRenderer({canvas,antialias:true});
+renderer.setPixelRatio(Math.min(devicePixelRatio,innerWidth<700?1.5:2)); renderer.outputColorSpace=THREE.SRGBColorSpace;
+renderer.shadowMap.enabled=true; renderer.shadowMap.type=THREE.PCFSoftShadowMap;
+const scene=new THREE.Scene(); scene.background=new THREE.Color(0xcfe3f7);
+const camera=new THREE.PerspectiveCamera(40,1,0.1,500);
+const controls=new OrbitControls(camera,canvas); controls.enableDamping=true; controls.maxPolarAngle=Math.PI*0.495;
+scene.add(new THREE.HemisphereLight(0xffffff,0x9a9a8a,1.25));
+const sun=new THREE.DirectionalLight(0xffffff,2.2); sun.position.set(14,26,10); sun.castShadow=true;
+sun.shadow.mapSize.set(2048,2048); const sc=sun.shadow.camera; sc.left=-16;sc.right=16;sc.top=16;sc.bottom=-16;sc.near=1;sc.far=90; sun.shadow.bias=-0.0006; sun.shadow.normalBias=0.04;
+scene.add(sun); scene.add(sun.target);
+const root=new THREE.Group(); scene.add(root);  // glTF is already Y-up
+const groups={}; const loader=new GLTFLoader();
+const files={ground:'ground.glb',first:'first.glb',terrace:'terrace.glb'};
+const FL=3.37, FT=FL+3.2;
+function prep(o){o.traverse(n=>{if(n.isMesh){n.castShadow=true;n.receiveShadow=true;const ms=Array.isArray(n.material)?n.material:[n.material];ms.forEach(m=>{const flat={'Plaster white wall':0xe8e7e2,'G_StoneDark':0x4b4b50,'Stone wall':0x8b8882,'G_Grass':0x5c9f3f,'G_Grass_Tuft':0x6db04c,'G_Paving':0xcab698,'G_Floor_Tile':0xd9d8d3}[m.name]; if(flat!==undefined){m.map=null;m.normalMap=null;m.bumpMap=null;m.roughnessMap=null;m.color.setHex(flat);m.roughness=0.9;m.needsUpdate=true} m.side=THREE.DoubleSide;if(m.transparent){m.depthWrite=false;m.shadowSide=null}})}})}
+await Promise.all(Object.entries(files).map(([k,f])=>new Promise((res,rej)=>loader.load(f,g=>{prep(g.scene);groups[k]=g.scene;root.add(g.scene);res()},undefined,rej))));
+document.getElementById('load').style.opacity=0; setTimeout(()=>document.getElementById('load').remove(),500);
+// front door: shown closed normally, swung open only during the house tour
+const frontOpen=[]; groups.ground.traverse(n=>{if(n.name.startsWith('Door_front'))frontOpen.push(n)});
+const frontClosed=new THREE.Group();
+{const leaf=new THREE.Mesh(new THREE.BoxGeometry(0.93,2.1,0.04),new THREE.MeshStandardMaterial({color:0x84542f,roughness:.45}));leaf.position.set(0,1.05,0);leaf.castShadow=leaf.receiveShadow=true;
+ const hd=new THREE.Mesh(new THREE.BoxGeometry(0.11,0.04,0.09),new THREE.MeshStandardMaterial({color:0xbfc2c6,metalness:.9,roughness:.3}));hd.position.set(0.36,1.02,0.05);
+ frontClosed.add(leaf,hd);frontClosed.position.set(-0.985,0.03,4.87);groups.ground.add(frontClosed)}
+function frontDoor(open){frontOpen.forEach(n=>n.visible=open);frontClosed.visible=!open}
+frontDoor(false);
+let view='ground';
+function frame(){
+  const box=new THREE.Box3(); for(const k in groups) if(groups[k].visible) box.expandByObject(groups[k]);
+  const size=box.getSize(new THREE.Vector3()), c=box.getCenter(new THREE.Vector3());
+  const asp=innerWidth/innerHeight; const r=(Math.max(size.x,size.y,size.z)*0.85+4)*(asp<1?Math.min(2.4,1/asp*0.95):1);
+  controls.target.copy(c); camera.position.set(c.x+r*0.75,c.y+r*0.7,c.z+r*0.85); camera.near=0.1; camera.far=r*20; camera.updateProjectionMatrix(); controls.update();
+}
+function setView(v,keepCam){
+  view=v; for(const k in groups) groups[k].visible=(v==='all')||(k===v);
+  document.querySelectorAll('.bar button[data-v]').forEach(b=>b.classList.toggle('on',b.dataset.v===v));
+  applyExplode(); if(!keepCam) frame();
+}
+function applyExplode(){
+  const e=document.getElementById('explode').checked&&view==='all';
+  groups.first.position.y=e?2.2:0; groups.terrace.position.y=e?4.4:0;
+}
+document.querySelectorAll('.bar button[data-v]').forEach(b=>b.onclick=()=>{stopTour();setView(b.dataset.v)});
+document.getElementById('explode').onchange=()=>{applyExplode();frame()};
+document.getElementById('rot').onchange=e=>controls.autoRotate=e.target.checked; controls.autoRotateSpeed=1.2;
+function resize(){renderer.setSize(innerWidth,innerHeight,false);camera.aspect=innerWidth/innerHeight;camera.updateProjectionMatrix()}
+addEventListener('resize',resize); resize(); setView('ground');
+const q=new URLSearchParams(location.search).get('view'); if(q&&files[q]||q==='all') setView(q);
+
+// ---------------------------------------------------------------- guided house tour
+// waypoints are given in Blender metres (x, y, z-up); converted to three.js (x, z, -y)
+const B=(x,y,z)=>new THREE.Vector3(x,z,-y);
+const EYE=1.65, F1=3.37+1.65;
+const G=(x,y)=>B(x,y,EYE), F=(x,y)=>B(x,y,F1);
+const SEGS=[
+ {view:'all',dur:16,cap:'Twin Villa G-80 – the complete house',fov:50,
+  pos:[B(9,-15,8),B(15,0,9.5),B(4,14,10),B(-12,5,9),B(-10,-12,8),B(-1,-17,5)],
+  tgt:[B(-1,-1,3.5),B(-1,-1,3.5),B(-1,-1,3.5),B(-1,-1,3.5),B(-1,-1,3.5),B(-1,-1,4)]},
+ {view:'all',dur:13,cap:'Front yard',fov:70,nofade:true,lin:true,
+  pos:[B(-5.5,-9.8,2.8),B(-4.4,-7.4,2.3),B(-2.6,-7.2,2.2),B(-0.8,-7.3,2.2),B(1.0,-7.3,2.3)],
+  tgt:[B(-3.5,-5,0.8),B(-3.2,-5,1.0),B(-1.8,-5,1.2),B(-0.3,-5,1.4),B(1.5,-4.5,1.6)]},
+ {view:'all',dur:13,cap:'Car parking space',fov:70,lin:true,
+  pos:[B(1.0,-7.3,2.3),B(2.6,-5.6,1.9),B(2.8,-2.5,1.8),B(2.8,0,1.8),B(2.8,2.5,1.8)],
+  tgt:[B(2.5,-2,0.6),B(3,0,0.5),B(3,2,0.5),B(3,4,0.8),B(2.5,5,1.0)]},
+ {view:'all',dur:15,cap:'Backyard',fov:70,lin:true,
+  pos:[B(4.5,8.0,3.6),B(2.0,8.0,3.4),B(-1,8.0,3.4),B(-3.5,8.0,3.4),B(-6.5,7.0,3.6)],
+  tgt:[B(3,4.5,0.8),B(0.5,4.5,0.8),B(-2,4.2,1.0),B(-4,4.2,1.0),B(-4.5,3.5,1.5)]},
+ {view:'ground',dur:52,cap:'Ground floor – entrance, living room, bathroom and kitchen',fov:85,
+  pos:[G(-1,-8.5),G(-1,-5.8),G(-1,-4.3),G(-2.3,-4.2),G(-3,-3.4),G(-2.8,-2),G(-2.7,-.8),G(-3.3,-.7),G(-4.3,-.7),G(-3,-.7),G(-1.4,-.3),G(-.9,.3),G(-.9,1.5),G(-.9,.2),G(-1.2,-1),G(-1.5,-1.9)],
+  tgt:[G(-1,-4),G(-1,-3.8),G(-1.9,-4.2),G(-3.2,-3.4),G(-2.9,-1.5),G(-4.5,-.7),G(-4.5,-.7),G(-5.3,-.7),G(-5.3,-.9),G(-1.5,-.3),G(-.8,.6),G(-.9,1.8),G(-.2,2.4),G(-1.3,-1.2),G(-1.5,-2.3),G(-1.5,-2.5)]},
+ {view:'all',dur:18,cap:'Taking the stairs to the first floor',fov:80,nofade:true,
+  pos:[B(-1.5,-1.9,1.65),B(-1.55,-2.25,1.83),B(-1.6,-2.65,2.0),B(-1.25,-2.75,2.18),B(-.8,-2.56,2.36),B(-.4,-2.56,2.71),B(0,-2.56,3.06),B(.4,-2.56,3.24),B(.8,-2.4,3.42),B(.8,-1.6,3.95),B(.8,-.6,4.65),B(.8,0,5.02)],
+  tgt:[B(-1.5,-2.5,1.7),B(-1,-2.56,2.3),B(-.7,-2.56,2.6),B(-.3,-2.56,2.9),B(.3,-2.56,3),B(.6,-2.56,3.4),B(.8,-2.3,3.8),B(.8,-2,3.9),B(.8,-1.5,4.2),B(.8,-.5,4.9),B(.8,.5,5.3),B(0,0,5.02)]},
+ {view:'first',dur:52,cap:'First floor – bedrooms and bathrooms',fov:85,
+  pos:[F(.8,0),F(-.3,-.1),F(-1.2,-.5),F(-2.3,-.7),F(-3,-.7),F(-4.2,-.7),F(-3,-.7),F(-1.6,-.1),F(-1.5,.9),F(-1.5,1.5),F(-1.6,.2),F(-2.3,.6),F(-2.3,1.7),F(-2.4,.5),F(-2.4,-.4),F(-2.4,-1.5),F(-2.6,-2.5),F(-2.4,-3.7),F(-1,-3.7)],
+  tgt:[F(-.6,0),F(-1.4,-.5),F(-2.4,-.7),F(-3.5,-.7),F(-5.2,-.7),F(-5.3,-.8),F(-1.8,-.4),F(-1.5,1),F(0,2.3),F(.3,2.8),F(-2.3,.6),F(-2.4,1.6),F(-4.5,2),F(-2.4,-.6),F(-2.4,-1.6),F(-2.8,-2.6),F(-3.6,-3.4),F(-1,-3.8),F(-1.3,-4.7)]},
+ {view:'terrace',dur:16,cap:'Terrace – pergola, water tank and store room',fov:75,
+  pos:[B(5,-7,8.6),B(2,-6.5,8.4),B(-3.5,-7,8.5),B(-6,-1,8.9),B(-3.5,2,8.8),B(0.8,2.2,8.6)],
+  tgt:[B(-2,-1,6.8),B(-3,-3,6.9),B(-4,-3.5,7.2),B(-2,0,6.8),B(0,0.5,7.2),B(0.8,-1.5,7.0)]},
+ {view:'all',dur:8,cap:'Thank you for visiting',fov:50,
+  pos:[B(-8,-14,6),B(-2,-17,7),B(6,-15,8)],tgt:[B(-1,-1,3.5),B(-1,-1,3.5),B(-1,-1,3.5)]}
+];
+let tour=null; const tourBtn=document.getElementById('tour'), fadeEl=document.getElementById('fade'), capEl=document.getElementById('cap');
+const ease=t=>t<.5?2*t*t:1-Math.pow(-2*t+2,2)/2;
+SEGS.forEach(sg=>{sg.cp=new THREE.CatmullRomCurve3(sg.pos,false,'centripetal');sg.ct=new THREE.CatmullRomCurve3(sg.tgt,false,'centripetal')});
+function beginSeg(i){const sg=SEGS[i];setView(sg.view,true);camera.fov=sg.fov;camera.updateProjectionMatrix();capEl.textContent=sg.cap;capEl.style.opacity=1;fadeEl.style.opacity=0}
+function startTour(){frontDoor(true);controls.enabled=false;controls.autoRotate=false;const i0=+(new URLSearchParams(location.search).get('seg')||0);tour={i:i0,t0:performance.now(),sw:false};tourBtn.classList.add('on');tourBtn.innerHTML='&#9632; Stop tour';beginSeg(i0)}
+function stopTour(){if(!tour)return;frontDoor(false);tour=null;controls.enabled=true;tourBtn.classList.remove('on');tourBtn.innerHTML='&#9654; House tour';capEl.style.opacity=0;fadeEl.style.opacity=0;camera.fov=40;camera.updateProjectionMatrix();frame()}
+function tickTour(now){
+  if(!tour)return; const sg=SEGS[tour.i]; const e=(now-tour.t0)/1000; let u=Math.max(0,Math.min(1,e/sg.dur));
+  if(e>sg.dur-0.6&&!tour.sw){tour.sw=true;fadeEl.style.opacity=(tour.i<SEGS.length-1&&!sg.nofade)?1:0}
+  if(e>=sg.dur){ if(tour.i>=SEGS.length-1){stopTour();return} tour.i++;tour.t0=now;tour.sw=false;beginSeg(tour.i);return }
+  const k=sg.lin?u:ease(u); camera.position.copy(sg.cp.getPoint(k)); camera.lookAt(sg.ct.getPoint(k));
+}
+tourBtn.onclick=()=>tour?stopTour():startTour();
+canvas.addEventListener('pointerdown',()=>{if(tour)stopTour()});
+if(new URLSearchParams(location.search).get('tour')!==null) startTour();
+(function loop(now){requestAnimationFrame(loop);if(tour)tickTour(now);else controls.update();renderer.render(scene,camera)})(0);
+</script></body></html>
