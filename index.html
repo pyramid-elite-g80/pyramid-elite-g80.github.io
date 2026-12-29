@@ -143,6 +143,64 @@ function toggleNight(on){
 document.getElementById('night').onchange=e=>toggleNight(e.target.checked);
 addEventListener('keydown',e=>{if(e.key==='n'||e.key==='N')toggleNight(!document.getElementById('night').checked)});
 if(new URLSearchParams(location.search).has('night'))toggleNight(true);
+// ---------------------------------------------------------------- car in the parking space: a procedural low-poly red hatchback (no external model)
+function buildCar(){
+  const car=new THREE.Group();
+  const red=new THREE.MeshStandardMaterial({color:0xb50f20,metalness:.55,roughness:.2,flatShading:true});
+  const glass=new THREE.MeshStandardMaterial({color:0x0c141d,metalness:.7,roughness:.08,flatShading:true});
+  const dark=new THREE.MeshStandardMaterial({color:0x121316,roughness:.6,flatShading:true});
+  const tyre=new THREE.MeshStandardMaterial({color:0x0d0e10,roughness:.9,flatShading:true});
+  const rim=new THREE.MeshStandardMaterial({color:0xd5d8de,metalness:.95,roughness:.2,flatShading:true});
+  const led=new THREE.MeshStandardMaterial({color:0xc9d6e6,emissive:0x9fb8dc,emissiveIntensity:.35,roughness:.2});
+  const tail=new THREE.MeshStandardMaterial({color:0xff2020,emissive:0xff0808,emissiveIntensity:1.0,roughness:.3});
+  const add=(g,m,x,y,z,rx,ry,rz)=>{const o=new THREE.Mesh(g,m);o.position.set(x,y,z);if(rx)o.rotation.x=rx;if(ry)o.rotation.y=ry;if(rz)o.rotation.z=rz;o.castShadow=o.receiveShadow=true;car.add(o);return o};
+  const prof=(pts,depth,mat,bev)=>{const sh=new THREE.Shape(pts.map(p=>new THREE.Vector2(p[0],p[1])));
+    const g=new THREE.ExtrudeGeometry(sh,{depth,bevelEnabled:true,bevelThickness:bev,bevelSize:bev,bevelSegments:2}); g.translate(0,0,-depth/2); return add(g,mat,0,0,0)};
+  // low, wide body with a long bonnet and short rear deck
+  prof([[-2.28,0.30],[-2.34,0.62],[-2.22,0.88],[-1.3,0.98],[-0.1,0.98],[1.1,0.88],[2.0,0.68],[2.34,0.50],[2.32,0.30]],1.80,red,0.05);
+  // glasshouse + sloping fastback roof
+  prof([[-1.75,0.96],[-0.85,1.27],[0.15,1.30],[0.95,0.94]],1.52,glass,0.03);
+  prof([[-1.78,0.97],[-0.9,1.30],[0.12,1.33],[0.2,1.30],[-0.8,1.27],[-1.72,0.96]],1.50,red,0.03);
+  // shoulder haunches over the rear wheels
+  for(const z of [-0.82,0.82]) add(new THREE.BoxGeometry(1.1,0.16,0.2),red,-1.35,0.92,z);
+  // front: slim LED headlights, wide intake, splitter
+  for(const z of [-0.62,0.62]){add(new THREE.BoxGeometry(0.07,0.035,0.5),led,2.2,0.665,z*1.1,0,0,-0.3)}
+  add(new THREE.BoxGeometry(0.06,0.14,1.1),dark,2.34,0.40,0); add(new THREE.BoxGeometry(0.3,0.04,1.84),dark,2.3,0.27,0);
+  // rear: full-width light bar, duck-tail, diffuser, exhausts
+  add(new THREE.BoxGeometry(0.05,0.06,1.62),tail,-2.37,0.80,0);
+  add(new THREE.BoxGeometry(0.3,0.04,1.7),red,-2.25,0.93,0,0,0,0.25);
+  add(new THREE.BoxGeometry(0.1,0.18,1.3),dark,-2.33,0.40,0);
+  for(const z of [-0.45,0.45]) add(new THREE.CylinderGeometry(0.06,0.06,0.1,8),rim,-2.4,0.36,z,0,0,Math.PI/2);
+  // door line, handles, mirrors
+  for(const z of [-0.91,0.91]){add(new THREE.BoxGeometry(2.5,0.025,0.02),dark,0,0.40,z); add(new THREE.BoxGeometry(0.22,0.025,0.03),rim,-0.3,0.78,z); add(new THREE.BoxGeometry(0.14,0.08,0.16),red,0.6,1.0,z*1.08)}
+  // wheels: big tyres, 5-spoke alloys
+  for(const x of [-1.4,1.35]) for(const z of [-0.88,0.88]){
+    add(new THREE.CylinderGeometry(0.43,0.43,0.28,16),tyre,x,0.41,z,Math.PI/2);
+    add(new THREE.CylinderGeometry(0.28,0.28,0.30,16),rim,x,0.41,z,Math.PI/2);
+    add(new THREE.CylinderGeometry(0.2,0.2,0.32,16),dark,x,0.41,z,Math.PI/2);
+    const sz=z+Math.sign(z)*0.16;
+    for(let k=0;k<5;k++){const a=k*Math.PI*2/5; add(new THREE.BoxGeometry(0.5,0.05,0.02),rim,x,0.41,sz,0,0,a)}
+    add(new THREE.CylinderGeometry(0.05,0.05,0.04,8),red,x,0.41,sz+Math.sign(z)*0.01,Math.PI/2)}
+  return car;
+}
+{const holder=new THREE.Group(); holder.add(buildCar()); holder.rotation.y=-Math.PI/2; holder.position.copy(B(3.05,-1.6,0.03)); groups.ground.add(holder)}
+// name plate with letterbox on a small stone pillar at the front gate
+{const P=new THREE.Group(); P.position.copy(B(-0.25,-5.95,0.03)); groups.ground.add(P);
+ const stone=new THREE.MeshStandardMaterial({color:0x4b4b50,roughness:.9}), white=new THREE.MeshStandardMaterial({color:0xe8e7e2,roughness:.7}), steel=new THREE.MeshStandardMaterial({color:0xbfc2c6,metalness:.85,roughness:.35});
+ const add=(geo,mat,x,y,z)=>{const m=new THREE.Mesh(geo,mat);m.position.set(x,y,z);m.castShadow=m.receiveShadow=true;P.add(m);return m};
+ add(new THREE.BoxGeometry(0.52,1.35,0.32),stone,0,0.675,0); add(new THREE.BoxGeometry(0.58,0.05,0.38),white,0,1.375,0);
+ const cv=document.createElement('canvas'); cv.width=1024; cv.height=300; const cx=cv.getContext('2d');
+ cx.fillStyle='#17171a'; cx.fillRect(0,0,1024,300); cx.strokeStyle='#d9b36a'; cx.lineWidth=8; cx.strokeRect(14,14,996,272);
+ cx.fillStyle='#e8c98a'; cx.textAlign='center'; cx.textBaseline='middle'; let fs=118; const TXT="NIRWAN's VILLA"; do{cx.font='bold '+fs+'px Georgia, "Times New Roman", serif'; fs-=4}while(cx.measureText(TXT).width>860&&fs>30); cx.fillText(TXT,512,160);
+ const tex=new THREE.CanvasTexture(cv); tex.colorSpace=THREE.SRGBColorSpace; tex.anisotropy=8;
+ const plate=new THREE.Mesh(new THREE.PlaneGeometry(0.44,0.129),new THREE.MeshStandardMaterial({map:tex,roughness:.5,metalness:.2})); plate.position.set(0,1.05,0.162); plate.receiveShadow=true; P.add(plate);
+ // letterbox: steel box with a dark slot and a little flap
+ add(new THREE.BoxGeometry(0.34,0.15,0.07),steel,0,0.72,0.195);
+ add(new THREE.BoxGeometry(0.26,0.016,0.012),new THREE.MeshBasicMaterial({color:0x050505}),0,0.735,0.234);
+ add(new THREE.BoxGeometry(0.28,0.02,0.02),steel,0,0.70,0.235);
+ const lamp=new THREE.Group(); lamp.visible=false; const strip=new THREE.Mesh(new THREE.BoxGeometry(0.30,0.015,0.03),new THREE.MeshBasicMaterial({color:0xfff0d2})); strip.position.set(0,1.15,0.19); lamp.add(strip);
+ const pl=new THREE.PointLight(0xffc477,2.2,3,2); pl.position.set(0,1.1,0.55); lamp.add(pl); P.add(lamp); lampObjs.push(lamp)}
+
 
 
 const SEGS=[
