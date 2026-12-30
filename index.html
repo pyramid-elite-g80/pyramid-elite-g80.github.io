@@ -138,7 +138,7 @@ function setNight(on){
   scene.fog.color.copy(scene.background);
   hemi.color.setHex(on?0x7f95d6:golden?0xffe0b8:wet?0xd3dce6:0xffffff); hemi.groundColor.setHex(on?0x1b2236:golden?0x8c7660:wet?0x70767c:0x9a9a8a); hemi.intensity=on?0.4:golden?1.05:wet?1.05:1.25;
   sun.color.setHex(on?0x9fb4ff:golden?0xffa94d:wet?0xdde5ee:0xffffff); sun.intensity=on?0.8:golden?3.0:wet?0.9:2.2;
-  sun.position.set(...(golden?[-16,8,20]:[14,26,10]));  // golden hour: low warm sun from the front-left, long shadows (same single shadow map, no extra cost)
+  sun.position.set(...(golden?[0,6,28]:[14,26,10]));  // golden hour: low warm sun due EAST (the front faces East), so the front glows and shadows run back over the rear (same single shadow map, no extra cost)
   document.getElementById('golden').checked=golden; setRainLook(); setPartyLook();
   lampObjs.forEach(g=>g.visible=on&&lampWanted(g)); sky.visible=on;
   glassMats.forEach(m=>{m.emissive.setHex(0xffb860); m.emissiveIntensity=on?0.5:0; m.needsUpdate=true});
