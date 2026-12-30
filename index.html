@@ -26,6 +26,7 @@
  body.ui-off .bar,body.ui-off .panel,body.ui-off h1,body.ui-off #cap{display:none}
  body.ui-off #uit{opacity:.45}
  #wm{position:fixed;top:14px;right:16px;font-size:13px;font-weight:600;letter-spacing:.5px;color:rgba(20,40,70,.55);text-shadow:0 1px 2px rgba(255,255,255,.6);pointer-events:none;user-select:none;z-index:4}
+ #fshint{position:fixed;left:50%;top:60px;transform:translateX(-50%);max-width:86vw;background:rgba(20,30,45,.88);color:#fff;padding:10px 16px;border-radius:14px;font-size:14px;text-align:center;opacity:0;transition:opacity .5s;pointer-events:none;z-index:7}
  #stopb{display:none;position:fixed;top:14px;left:50%;transform:translateX(-50%);background:rgba(192,57,43,.92);color:#fff;font-weight:600;padding:8px 16px;border-radius:20px;box-shadow:0 3px 12px rgba(0,0,0,.3);z-index:6}
  body.touring .bar,body.touring .panel,body.touring h1,body.touring #uit{display:none}
  body.touring #stopb{display:block}
@@ -37,13 +38,14 @@
 </style></head><body>
 <canvas id="c"></canvas>
 <h1>Twin Villa G-80 <small>G+1, 4 BHK · Unofficial 3D visualisation</small></h1>
+<div id="fshint">For full screen on iPhone: tap Share, then &ldquo;Add to Home Screen&rdquo;, and open the model from that icon.</div>
 <button id="stopb">&#9632; Stop tour</button>
 <div id="wm">&copy; Parag Nirwan</div>
 <button id="uit" title="Show / hide controls">&#9776;</button>
 <div id="nspin"><div class="spin"></div><div id="nmsg">Switching lights…</div></div>
 <div id="fade"></div><div id="cap"></div>
 <div class="bar"><button data-v="ground" class="on">Ground floor</button><button data-v="first">1st floor</button><button data-v="terrace">Terrace</button><button data-v="all">Complete model</button><button id="tour" class="tour">&#9654; House tour</button></div>
-<div class="panel"><label><input type="checkbox" id="explode"> Exploded view (whole house)</label><label><input type="checkbox" id="rot"> Auto-rotate</label><label><input type="checkbox" id="night"> Night mode</label></div>
+<div class="panel"><label><input type="checkbox" id="explode"> Exploded view (whole house)</label><label><input type="checkbox" id="rot"> Auto-rotate</label><label><input type="checkbox" id="night"> Night mode</label><label><input type="checkbox" id="golden"> Golden hour</label><label><input type="checkbox" id="party"> Party mode</label><label><input type="checkbox" id="rain"> Rain</label><label id="rsl" style="display:none"><input type="checkbox" id="rsound" checked> Rain sound</label></div>
 <div id="load"><div class="spin"></div>Loading model…</div>
 <script type="importmap">{"imports":{"three":"https://unpkg.com/three@0.160.0/build/three.module.js","three/addons/":"https://unpkg.com/three@0.160.0/examples/jsm/"}}</script>
 <script type="module">
@@ -54,7 +56,7 @@ const canvas=document.getElementById('c');
 const renderer=new THREE.WebGLRenderer({canvas,antialias:true});
 renderer.setPixelRatio(Math.min(devicePixelRatio,innerWidth<700?1.5:2)); renderer.outputColorSpace=THREE.SRGBColorSpace;
 renderer.shadowMap.enabled=true; renderer.shadowMap.type=THREE.PCFSoftShadowMap;
-const scene=new THREE.Scene(); scene.background=new THREE.Color(0xcfe3f7);
+const scene=new THREE.Scene(); scene.background=new THREE.Color(0xcfe3f7); scene.fog=new THREE.Fog(0xcfe3f7,70,170);
 const camera=new THREE.PerspectiveCamera(40,1,0.1,500);
 const controls=new OrbitControls(camera,canvas); controls.enableDamping=true; controls.maxPolarAngle=Math.PI*0.495;
 const hemi=new THREE.HemisphereLight(0xffffff,0x9a9a8a,1.25); scene.add(hemi);
@@ -117,7 +119,7 @@ const smallScreen=innerWidth<700;
 const lampObjs=[]; const discGeo=new THREE.CircleGeometry(0.085,16), discMat=new THREE.MeshBasicMaterial({color:0xfff0d2});
 for(const [k,x,y,z,I,extra] of LAMPS){if(extra&&smallScreen)continue; const g=new THREE.Group(); g.position.copy(B(x,y,z));
   const l=new THREE.PointLight(0xffc477,I,7,2); l.position.y=-0.7; g.add(l);
-  const d=new THREE.Mesh(discGeo,discMat); d.rotation.x=Math.PI/2; d.position.y=-0.004; g.add(d); g.visible=false; groups[k].add(g); lampObjs.push(g)}
+  const d=new THREE.Mesh(discGeo,discMat); d.rotation.x=Math.PI/2; d.position.y=-0.004; g.add(d); g.visible=false; g.userData.floor=k; groups[k].add(g); lampObjs.push(g)}
 // stars + moon: a camera-centred sky dome, shown only at night
 const sky=new THREE.Group(); sky.visible=false; scene.add(sky);
 {const N=1400,pos=new Float32Array(N*3),col=new Float32Array(N*3);
@@ -128,11 +130,17 @@ const sky=new THREE.Group(); sky.visible=false; scene.add(sky);
  const pts=new THREE.Points(gm,new THREE.PointsMaterial({size:2.2,sizeAttenuation:false,vertexColors:true,depthWrite:false,fog:false,transparent:true}));pts.frustumCulled=false;pts.renderOrder=-2;sky.add(pts);
  const moon=new THREE.Mesh(new THREE.CircleGeometry(3.2,32),new THREE.MeshBasicMaterial({color:0xf4f1e4,depthWrite:false,fog:false}));
  const md=new THREE.Vector3(-0.45,0.62,-0.64).normalize().multiplyScalar(85);moon.position.copy(md);moon.lookAt(0,0,0);moon.renderOrder=-1;sky.add(moon)}
+let golden=false, rain=false, party=false, prevNight=false;
+function lampWanted(g){if(party&&g.userData.floor==='terrace')return false; if(!tour)return true; const sg=SEGS[tour.i], lf=sg.lamps||sg.view; return lf==='all'||g.userData.floor===lf}
 function setNight(on){
-  document.body.classList.toggle('night',on); scene.background.setHex(on?0x0a1430:0xcfe3f7);
-  hemi.color.setHex(on?0x7f95d6:0xffffff); hemi.groundColor.setHex(on?0x1b2236:0x9a9a8a); hemi.intensity=on?0.4:1.25;
-  sun.color.setHex(on?0x9fb4ff:0xffffff); sun.intensity=on?0.8:2.2;
-  lampObjs.forEach(g=>g.visible=on); sky.visible=on;
+  if(on)golden=false; if(!on)party=false; const wet=rain&&!on;
+  document.body.classList.toggle('night',on); scene.background.setHex(on?0x0a1430:golden?0xf2c18c:wet?0x8d98a4:0xcfe3f7);
+  scene.fog.color.copy(scene.background);
+  hemi.color.setHex(on?0x7f95d6:golden?0xffe0b8:wet?0xd3dce6:0xffffff); hemi.groundColor.setHex(on?0x1b2236:golden?0x8c7660:wet?0x70767c:0x9a9a8a); hemi.intensity=on?0.4:golden?1.05:wet?1.05:1.25;
+  sun.color.setHex(on?0x9fb4ff:golden?0xffa94d:wet?0xdde5ee:0xffffff); sun.intensity=on?0.8:golden?3.0:wet?0.9:2.2;
+  sun.position.set(...(golden?[-16,8,20]:[14,26,10]));  // golden hour: low warm sun from the front-left, long shadows (same single shadow map, no extra cost)
+  document.getElementById('golden').checked=golden; setRainLook(); setPartyLook();
+  lampObjs.forEach(g=>g.visible=on&&lampWanted(g)); sky.visible=on;
   glassMats.forEach(m=>{m.emissive.setHex(0xffb860); m.emissiveIntensity=on?0.5:0; m.needsUpdate=true});
   document.getElementById('night').checked=on;
 }
@@ -141,7 +149,9 @@ function toggleNight(on){
   setTimeout(()=>{setNight(on); renderer.render(scene,camera); requestAnimationFrame(()=>requestAnimationFrame(()=>sp.classList.remove('on')))},80);
 }
 document.getElementById('night').onchange=e=>toggleNight(e.target.checked);
-addEventListener('keydown',e=>{if(e.key==='n'||e.key==='N')toggleNight(!document.getElementById('night').checked)});
+document.getElementById('golden').onchange=e=>{golden=e.target.checked; if(golden)rain=false; setNight(false)};
+document.getElementById('rain').onchange=e=>{rain=e.target.checked; if(rain){golden=false;party=false} setNight(document.body.classList.contains('night'))};
+addEventListener('keydown',e=>{if(e.key==='n'||e.key==='N')toggleNight(!document.getElementById('night').checked); if(e.key==='g'||e.key==='G'){golden=!golden; if(golden)rain=false; setNight(false)}});
 if(new URLSearchParams(location.search).has('night'))toggleNight(true);
 // ---------------------------------------------------------------- car in the parking space: a procedural low-poly red hatchback (no external model)
 function buildCar(){
@@ -189,19 +199,96 @@ function buildCar(){
  const stone=new THREE.MeshStandardMaterial({color:0x4b4b50,roughness:.9}), white=new THREE.MeshStandardMaterial({color:0xe8e7e2,roughness:.7}), steel=new THREE.MeshStandardMaterial({color:0xbfc2c6,metalness:.85,roughness:.35});
  const add=(geo,mat,x,y,z)=>{const m=new THREE.Mesh(geo,mat);m.position.set(x,y,z);m.castShadow=m.receiveShadow=true;P.add(m);return m};
  add(new THREE.BoxGeometry(0.52,1.35,0.32),stone,0,0.675,0); add(new THREE.BoxGeometry(0.58,0.05,0.38),white,0,1.375,0);
- const cv=document.createElement('canvas'); cv.width=1024; cv.height=300; const cx=cv.getContext('2d');
- cx.fillStyle='#17171a'; cx.fillRect(0,0,1024,300); cx.strokeStyle='#d9b36a'; cx.lineWidth=8; cx.strokeRect(14,14,996,272);
- cx.fillStyle='#e8c98a'; cx.textAlign='center'; cx.textBaseline='middle'; let fs=118; const TXT="NIRWAN's VILLA"; do{cx.font='bold '+fs+'px Georgia, "Times New Roman", serif'; fs-=4}while(cx.measureText(TXT).width>860&&fs>30); cx.fillText(TXT,512,160);
+ const cv=document.createElement('canvas'); cv.width=1024; cv.height=400; const cx=cv.getContext('2d');
+ cx.fillStyle='#17171a'; cx.fillRect(0,0,1024,400); cx.strokeStyle='#d9b36a'; cx.lineWidth=8; cx.strokeRect(14,14,996,372);
+ cx.fillStyle='#e8c98a'; cx.textAlign='center'; cx.textBaseline='middle'; let fs=108; const TXT="NIRWAN's VILLA"; do{cx.font='bold '+fs+'px Georgia, "Times New Roman", serif'; fs-=4}while(cx.measureText(TXT).width>860&&fs>30); cx.fillText(TXT,512,150); cx.font='bold 120px "Times New Roman", Times, serif'; cx.fillText('G-80',512,295);
  const tex=new THREE.CanvasTexture(cv); tex.colorSpace=THREE.SRGBColorSpace; tex.anisotropy=8;
- const plate=new THREE.Mesh(new THREE.PlaneGeometry(0.44,0.129),new THREE.MeshStandardMaterial({map:tex,roughness:.5,metalness:.2})); plate.position.set(0,1.05,0.162); plate.receiveShadow=true; P.add(plate);
+ const plate=new THREE.Mesh(new THREE.PlaneGeometry(0.44,0.172),new THREE.MeshStandardMaterial({map:tex,roughness:.5,metalness:.2})); plate.position.set(0,1.07,0.162); plate.receiveShadow=true; P.add(plate);
  // letterbox: steel box with a dark slot and a little flap
  add(new THREE.BoxGeometry(0.34,0.15,0.07),steel,0,0.72,0.195);
  add(new THREE.BoxGeometry(0.26,0.016,0.012),new THREE.MeshBasicMaterial({color:0x050505}),0,0.735,0.234);
  add(new THREE.BoxGeometry(0.28,0.02,0.02),steel,0,0.70,0.235);
- const lamp=new THREE.Group(); lamp.visible=false; const strip=new THREE.Mesh(new THREE.BoxGeometry(0.30,0.015,0.03),new THREE.MeshBasicMaterial({color:0xfff0d2})); strip.position.set(0,1.15,0.19); lamp.add(strip);
- const pl=new THREE.PointLight(0xffc477,2.2,3,2); pl.position.set(0,1.1,0.55); lamp.add(pl); P.add(lamp); lampObjs.push(lamp)}
+ const lamp=new THREE.Group(); lamp.visible=false; const strip=new THREE.Mesh(new THREE.BoxGeometry(0.30,0.015,0.03),new THREE.MeshBasicMaterial({color:0xfff0d2})); strip.position.set(0,1.215,0.19); lamp.add(strip);
+ const pl=new THREE.PointLight(0xffc477,2.2,3,2); pl.position.set(0,1.1,0.55); lamp.add(pl); lamp.userData.floor='ground'; P.add(lamp); lampObjs.push(lamp)}
 
 
+
+// ---------------------------------------------------------------- surroundings: open land, a footpath and a dead-end road in front (plain flat planes, no lights, a handful of triangles)
+// the house is the LAST one on the street: the plot runs x -5.94..4.72, z -6.35..6.35 (three.js); the front (door, name plate) faces +z; the row continues towards -x only, so the road ends just past the car side (+x)
+{const mk=(w,d,cx,cz,y,col,rough)=>{const m=new THREE.Mesh(new THREE.PlaneGeometry(w,d),new THREE.MeshStandardMaterial({color:col,roughness:rough||0.95})); m.rotation.x=-Math.PI/2; m.position.set(cx,y,cz); m.receiveShadow=true; scene.add(m); return m};
+ mk(420,420,0,0,-0.04,0x8e9b76);                 // open land all around, fades into the horizon fog
+ mk(13,13,-0.6,0,-0.02,0xa9a58f);            // the plot itself: bare earth around the lawn/paving of the model
+ mk(168,1.3,-80.1,7.0,-0.01,0xb9b4a6);           // footpath along the road, plot side
+ mk(168,6.2,-80.1,10.75,-0.01,0x4a4c50,0.85);    // the road: from far away (-x) to its dead end at +x
+ const cap=new THREE.Mesh(new THREE.CircleGeometry(3.1,28),new THREE.MeshStandardMaterial({color:0x4a4c50,roughness:0.85})); cap.rotation.x=-Math.PI/2; cap.position.set(3.9,-0.01,10.75); cap.receiveShadow=true; scene.add(cap);  // rounded dead end
+}
+// ---------------------------------------------------------------- party mode: night + RGB lights + LED strips + an LED dance floor on the terrace
+// cheap by design: the floor is ONE instanced mesh with unlit tiles, the strips/beams are unlit, and the coloured point lights REPLACE the two terrace lamps (2 on phones, 3 on desktop)
+const partyGrp=new THREE.Group(); partyGrp.visible=false; groups.terrace.add(partyGrp);
+const FLT=6.57, TI=5, TJ=6, tiles=new THREE.InstancedMesh(new THREE.BoxGeometry(0.56,0.03,0.56),new THREE.MeshBasicMaterial({color:0xffffff}),TI*TJ); tiles.frustumCulled=false;
+{const m=new THREE.Matrix4(); for(let i=0;i<TI;i++)for(let j=0;j<TJ;j++){m.makeTranslation(...B(-5.2+0.3+i*0.6,-1.5+0.3+j*0.6,FLT+0.03).toArray()); tiles.setMatrixAt(j*TI+i,m); tiles.setColorAt(j*TI+i,new THREE.Color(0xffffff))}
+ partyGrp.add(tiles);
+ const base=new THREE.Mesh(new THREE.BoxGeometry(3.2,0.02,3.8),new THREE.MeshStandardMaterial({color:0x101014,roughness:.6})); base.position.copy(B(-3.7,0.3,FLT+0.012)); partyGrp.add(base)}
+const dark=new THREE.MeshStandardMaterial({color:0x15161a,roughness:.5,metalness:.3}), ledMat=new THREE.MeshBasicMaterial({color:0xff2080});
+const pbox=(w,h,d,mat,x,y,z)=>{const m=new THREE.Mesh(new THREE.BoxGeometry(w,h,d),mat); m.position.copy(B(x,y,z)); m.castShadow=true; partyGrp.add(m); return m};
+pbox(1.5,0.9,0.55,dark,-3.7,2.9,FLT+0.45);           // DJ table
+pbox(0.5,1.0,0.4,dark,-5.5,2.8,FLT+0.5); pbox(0.5,1.0,0.4,dark,-1.95,2.8,FLT+0.5);   // speakers
+pbox(7.5,0.05,0.03,ledMat,-2.05,3.38,FLT+0.9); pbox(0.03,0.05,8.2,ledMat,-5.78,-0.7,FLT+0.9);   // LED strips along the north and west parapets
+pbox(1.5,0.03,0.04,ledMat,-3.7,2.62,FLT+0.9);        // DJ table edge light
+const stands=[[-5.1,-1.7],[-2.3,-1.7]], beams=[], plights=[];
+renderer.localClippingEnabled=true;
+// the beams are clipped to the open terrace area (inside the parapets, east of them the store room, above the floor) so they never poke through walls or hang in the air outside
+const beamClip=[new THREE.Plane(new THREE.Vector3(1,0,0),5.78),new THREE.Plane(new THREE.Vector3(-1,0,0),-2.0),new THREE.Plane(new THREE.Vector3(0,0,1),3.38),new THREE.Plane(new THREE.Vector3(0,0,-1),1.9),new THREE.Plane(new THREE.Vector3(0,1,0),-FLT)];
+for(const [x,y] of stands){pbox(0.05,1.9,0.05,dark,x,y,FLT+0.95); pbox(0.2,0.14,0.2,dark,x,y,FLT+1.95)
+ const geo=new THREE.ConeGeometry(0.6,3.2,14,1,true); geo.translate(0,-1.6,0);
+ const bm=new THREE.Mesh(geo,new THREE.MeshBasicMaterial({color:0xff3080,transparent:true,opacity:0.16,blending:THREE.AdditiveBlending,depthWrite:false,side:THREE.DoubleSide,fog:false,clippingPlanes:beamClip})); bm.position.copy(B(x,y,FLT+1.9)); bm.frustumCulled=false; partyGrp.add(bm); beams.push(bm)}
+{const spots=[...stands.map(([x,y])=>B(x,y,FLT+1.7)),...(smallScreen?[]:[B(-3.7,2.6,FLT+2.2)])];
+ for(const p of spots){const l=new THREE.PointLight(0xff2080,5,4.2,2); l.position.copy(p); partyGrp.add(l); plights.push(l)}}
+const hc=new THREE.Color();
+function tickParty(now){const t=now/1000;
+ for(let i=0;i<TI;i++)for(let j=0;j<TJ;j++){hc.setHSL((t*0.12+(i+j)*0.07+((i*7+j*3)%5)*0.02)%1,1,0.3+0.2*Math.sin(t*4+i*1.7+j*2.1)**2); tiles.setColorAt(j*TI+i,hc)}
+ tiles.instanceColor.needsUpdate=true;
+ plights.forEach((l,k)=>{l.color.setHSL((t*0.15+k/3)%1,1,0.5)});
+ beams.forEach((b,k)=>{b.material.color.setHSL((t*0.15+k/2+0.15)%1,1,0.5); b.rotation.z=Math.sin(t*0.9+k*2)*0.55; b.rotation.x=Math.cos(t*0.7+k)*0.45-(k?-0.3:0.3)});
+ ledMat.color.setHSL((t*0.2)%1,1,0.55)}
+function setPartyLook(){partyGrp.visible=party; document.getElementById('party').checked=party}
+document.getElementById('party').onchange=e=>{
+  if(e.target.checked){prevNight=document.body.classList.contains('night'); party=true; golden=false; rain=false; if(prevNight)setNight(true); else toggleNight(true)}
+  else{party=false; if(prevNight)setNight(true); else toggleNight(false)}};
+addEventListener('keydown',e=>{if(e.key==='p'||e.key==='P'){document.getElementById('party').click()}});
+// ---------------------------------------------------------------- rain: one line-segment object (single draw call) + synthesised rain sound (no audio file)
+const RN=smallScreen?500:1100, RX0=-14, RXW=26, RZ0=-12, RZW=26, RH=14, RLEN=0.55;
+const rpos=new Float32Array(RN*6), rvel=new Float32Array(RN);
+for(let i=0;i<RN;i++){const x=RX0+Math.random()*RXW,z=RZ0+Math.random()*RZW,y=Math.random()*RH; rvel[i]=11+Math.random()*4;
+ rpos.set([x,y,z,x-0.03,y+RLEN,z+0.02],i*6)}
+const rgeo=new THREE.BufferGeometry(); rgeo.setAttribute('position',new THREE.BufferAttribute(rpos,3));
+const rainObj=new THREE.LineSegments(rgeo,new THREE.LineBasicMaterial({color:0xcfd9e6,transparent:true,opacity:0.55,depthWrite:false,fog:false})); rainObj.frustumCulled=false; rainObj.visible=false; scene.add(rainObj);
+let lastRain=0;
+function tickRain(now){const dt=Math.min(0.05,(now-lastRain)/1000||0.016); lastRain=now; const a=rgeo.attributes.position.array;
+ for(let i=0;i<RN;i++){const k=i*6; let y=a[k+1]-rvel[i]*dt; if(y<0){y+=RH; a[k]=RX0+Math.random()*RXW; a[k+2]=RZ0+Math.random()*RZW; a[k+3]=a[k]-0.03; a[k+5]=a[k+2]+0.02}
+  a[k+1]=y; a[k+4]=y+RLEN}
+ rgeo.attributes.position.needsUpdate=true}
+let actx=null, rgain=null;
+function synthAudio(on){
+  if(on&&!actx){const AC=window.AudioContext||window.webkitAudioContext; if(!AC)return; actx=new AC();
+   const len=actx.sampleRate*3, buf=actx.createBuffer(1,len,actx.sampleRate), d=buf.getChannelData(0); for(let i=0;i<len;i++)d[i]=Math.random()*2-1;
+   const src=actx.createBufferSource(); src.buffer=buf; src.loop=true;
+   const hp=actx.createBiquadFilter(); hp.type='highpass'; hp.frequency.value=500; const lp=actx.createBiquadFilter(); lp.type='lowpass'; lp.frequency.value=7500;
+   rgain=actx.createGain(); rgain.gain.value=0; src.connect(hp); hp.connect(lp); lp.connect(rgain); rgain.connect(actx.destination); src.start()}
+  if(!actx)return; if(on)actx.resume(); rgain.gain.setTargetAtTime(on?0.22:0,actx.currentTime,0.25); if(!on)setTimeout(()=>{if(rgain.gain.value<0.01)actx.suspend()},1500)}
+// real rain recording (rain.mp3, fetched only when rain is first switched on); falls back to the synthesised sound if it cannot load
+let au=null, auBad=false, auFade=null;
+function rainAudio(on){
+  if(auBad){synthAudio(on);return}
+  if(on&&!au){au=new Audio('rain.mp3'); au.loop=true; au.volume=0; au.onerror=()=>{auBad=true; au=null; synthAudio(rain&&document.getElementById('rsound').checked)}}
+  if(!au)return; clearInterval(auFade);
+  if(on){const p=au.play(); if(p&&p.catch)p.catch(()=>{}); auFade=setInterval(()=>{au.volume=Math.min(0.6,au.volume+0.04); if(au.volume>=0.6)clearInterval(auFade)},60)}
+  else{auFade=setInterval(()=>{au.volume=Math.max(0,au.volume-0.06); if(au.volume<=0){au.pause();clearInterval(auFade)}},60)}}
+function setRainLook(){rainObj.visible=rain; document.getElementById('rain').checked=rain; document.getElementById('rsl').style.display=rain?'':'none';
+ rainAudio(rain&&document.getElementById('rsound').checked)}
+document.getElementById('rsound').onchange=()=>rainAudio(rain&&document.getElementById('rsound').checked);
+document.addEventListener('visibilitychange',()=>{const want=rain&&document.getElementById('rsound').checked; if(document.hidden){if(au)au.pause(); if(actx)actx.suspend()} else if(want){if(au)au.play().catch(()=>{}); if(actx&&auBad)actx.resume()}});
+addEventListener('keydown',e=>{if(e.key==='r'||e.key==='R'){rain=!rain; if(rain){golden=false;party=false} setNight(document.body.classList.contains('night'))}});
 
 const SEGS=[
  {view:'all',dur:16,cap:'Twin Villa G-80 – the complete house',fov:50,
@@ -216,16 +303,16 @@ const SEGS=[
  {view:'all',dur:15,cap:'Backyard',fov:70,lin:true,
   pos:[B(4.5,8.0,3.6),B(2.0,8.0,3.4),B(-1,8.0,3.4),B(-3.5,8.0,3.4),B(-6.5,7.0,3.6)],
   tgt:[B(3,4.5,0.8),B(0.5,4.5,0.8),B(-2,4.2,1.0),B(-4,4.2,1.0),B(-4.5,3.5,1.5)]},
- {view:'ground',dur:66,cap:'Ground floor – entrance, living room, bathroom, bedroom and kitchen',fov:85,
+ {view:'ground',also:'first',dur:66,cap:'Ground floor – entrance, living room, bathroom, bedroom and kitchen',fov:85,
   pos:[G(-1,-8.5),G(-1,-5.8),G(-1,-4.3),G(-2.3,-4.2),G(-3,-3.4),G(-2.8,-2),G(-2.7,-.8),G(-3.3,-.7),G(-4.3,-.7),G(-3,-.7),G(-2.5,-.3),G(-2.5,.9),G(-3.3,2.0),G(-4.0,2.3),G(-2.5,.6),G(-1.4,-.3),G(-.9,.3),G(-.9,1.5),G(-.9,.2),G(-1.2,-1),G(-1.5,-1.9)],
   tgt:[G(-1,-4),G(-1,-3.8),G(-1.9,-4.2),G(-3.2,-3.4),G(-2.9,-1.5),G(-4.5,-.7),G(-4.5,-.7),G(-5.3,-.7),G(-5.3,-.9),G(-1.5,-.3),G(-3.0,1.5),G(-4.5,2.2),G(-5.3,2.6),G(-2.6,.8),G(-1.8,-.2),G(-.8,.6),G(-.9,1.8),G(-.2,2.4),G(-1.3,-1.2),G(-1.5,-2.3),G(-1.5,-2.5)]},
  {view:'all',dur:18,cap:'Taking the stairs to the first floor',fov:80,nofade:true,
   pos:[B(-1.5,-1.9,1.65),B(-1.55,-2.25,1.83),B(-1.6,-2.65,2.0),B(-1.25,-2.75,2.18),B(-.8,-2.56,2.36),B(-.4,-2.56,2.71),B(0,-2.56,3.06),B(.4,-2.56,3.24),B(.8,-2.4,3.42),B(.8,-1.6,3.95),B(.8,-.6,4.65),B(.8,0,5.02)],
   tgt:[B(-1.5,-2.5,1.7),B(-1,-2.56,2.3),B(-.7,-2.56,2.6),B(-.3,-2.56,2.9),B(.3,-2.56,3),B(.6,-2.56,3.4),B(.8,-2.3,3.8),B(.8,-2,3.9),B(.8,-1.5,4.2),B(.8,-.5,4.9),B(.8,.5,5.3),B(0,0,5.02)]},
- {view:'first',dur:52,cap:'First floor – bedrooms and bathrooms',fov:85,
+ {view:'first',also:'terrace',dur:52,cap:'First floor – bedrooms and bathrooms',fov:85,
   pos:[F(.8,0),F(-.3,-.1),F(-1.2,-.5),F(-2.3,-.7),F(-3,-.7),F(-4.2,-.7),F(-3,-.7),F(-1.6,-.1),F(-1.5,.9),F(-1.5,1.5),F(-1.6,.2),F(-2.3,.6),F(-2.3,1.7),F(-2.4,.5),F(-2.4,-.4),F(-2.4,-1.5),F(-2.6,-2.5),F(-2.4,-3.7),F(-1,-3.7)],
   tgt:[F(-.6,0),F(-1.4,-.5),F(-2.4,-.7),F(-3.5,-.7),F(-5.2,-.7),F(-5.3,-.8),F(-1.8,-.4),F(-1.5,1),F(0,2.3),F(.3,2.8),F(-2.3,.6),F(-2.4,1.6),F(-4.5,2),F(-2.4,-.6),F(-2.4,-1.6),F(-2.8,-2.6),F(-3.6,-3.4),F(-1,-3.8),F(-1.3,-4.7)]},
- {view:'terrace',dur:16,cap:'Terrace – pergola, water tank and store room',fov:75,
+ {view:'all',lamps:'terrace',dur:16,cap:'Terrace – pergola, water tank and store room',fov:75,
   pos:[B(5,-7,8.6),B(2,-6.5,8.4),B(-3.5,-7,8.5),B(-6,-1,8.9),B(-3.5,2,8.8),B(0.8,2.2,8.6)],
   tgt:[B(-2,-1,6.8),B(-3,-3,6.9),B(-4,-3.5,7.2),B(-2,0,6.8),B(0,0.5,7.2),B(0.8,-1.5,7.0)]},
  {view:'all',dur:8,cap:'Thank you for visiting',fov:50,
@@ -234,15 +321,22 @@ const SEGS=[
 let tour=null; const tourBtn=document.getElementById('tour'), fadeEl=document.getElementById('fade'), capEl=document.getElementById('cap');
 const ease=t=>t<.5?2*t*t:1-Math.pow(-2*t+2,2)/2;
 SEGS.forEach(sg=>{sg.cp=new THREE.CatmullRomCurve3(sg.pos,false,'centripetal');sg.ct=new THREE.CatmullRomCurve3(sg.tgt,false,'centripetal')});
-function beginSeg(i){const sg=SEGS[i];setView(sg.view,true);camera.fov=sg.fov;camera.updateProjectionMatrix();capEl.textContent=sg.cap;capEl.style.opacity=1;fadeEl.style.opacity=0}
+// interior segments also keep the next floor up in the scene so the ceiling is there instead of open sky; the terrace segment keeps the whole house under it.
+// only the lamps of the floor being toured stay on, so the extra geometry adds no extra lights.
+function beginSeg(i){const sg=SEGS[i];setView(sg.view,true); if(sg.also)groups[sg.also].visible=true;
+  const night=document.body.classList.contains('night'); lampObjs.forEach(g=>g.visible=night&&lampWanted(g));camera.fov=sg.fov;camera.updateProjectionMatrix();capEl.textContent=sg.cap;capEl.style.opacity=1;fadeEl.style.opacity=0}
 const rootEl=document.documentElement;
 function enterFs(){try{const f=rootEl.requestFullscreen||rootEl.webkitRequestFullscreen;if(f&&!document.fullscreenElement&&!document.webkitFullscreenElement){const p=f.call(rootEl,{navigationUI:'hide'});if(p&&p.catch)p.catch(()=>{})}}catch(e){}}
 function exitFs(){try{if(document.fullscreenElement||document.webkitFullscreenElement){const f=document.exitFullscreen||document.webkitExitFullscreen;const p=f.call(document);if(p&&p.catch)p.catch(()=>{})}}catch(e){}}
 function onFs(){if(!document.fullscreenElement&&!document.webkitFullscreenElement&&tour)stopTour()}
 document.addEventListener('fullscreenchange',onFs);document.addEventListener('webkitfullscreenchange',onFs);
 document.getElementById('stopb').onclick=e=>{e.stopPropagation();stopTour()};
-function startTour(){enterFs();document.body.classList.add('touring');frontDoor(true);controls.enabled=false;controls.autoRotate=false;const i0=+(new URLSearchParams(location.search).get('seg')||0);tour={i:i0,t0:performance.now(),sw:false};tourBtn.classList.add('on');tourBtn.innerHTML='&#9632; Stop tour';beginSeg(i0)}
-function stopTour(){if(!tour)return;document.body.classList.remove('touring');exitFs();frontDoor(false);tour=null;controls.enabled=true;tourBtn.classList.remove('on');tourBtn.innerHTML='&#9654; House tour';capEl.style.opacity=0;fadeEl.style.opacity=0;camera.fov=40;camera.updateProjectionMatrix();frame()}
+function fsHint(){ // iPhone Safari has no fullscreen API for web pages: suggest the Home Screen app mode once per visit
+  const can=rootEl.requestFullscreen||rootEl.webkitRequestFullscreen, standalone=navigator.standalone||matchMedia('(display-mode: standalone)').matches;
+  if(can||standalone||sessionStorage.getItem('fsh'))return; sessionStorage.setItem('fsh','1');
+  const h=document.getElementById('fshint'); h.style.opacity=1; setTimeout(()=>h.style.opacity=0,6000)}
+function startTour(){enterFs();fsHint();document.body.classList.add('touring');frontDoor(true);controls.enabled=false;controls.autoRotate=false;const i0=+(new URLSearchParams(location.search).get('seg')||0);tour={i:i0,t0:performance.now(),sw:false};tourBtn.classList.add('on');tourBtn.innerHTML='&#9632; Stop tour';beginSeg(i0)}
+function stopTour(){if(!tour)return; const nt=document.body.classList.contains('night'); lampObjs.forEach(g=>g.visible=nt);document.body.classList.remove('touring');exitFs();frontDoor(false);tour=null;controls.enabled=true;tourBtn.classList.remove('on');tourBtn.innerHTML='&#9654; House tour';capEl.style.opacity=0;fadeEl.style.opacity=0;camera.fov=40;camera.updateProjectionMatrix();frame()}
 function tickTour(now){
   if(!tour)return; const sg=SEGS[tour.i]; const e=(now-tour.t0)/1000; let u=Math.max(0,Math.min(1,e/sg.dur));
   if(e>sg.dur-0.6&&!tour.sw){tour.sw=true;fadeEl.style.opacity=(tour.i<SEGS.length-1&&!sg.nofade)?1:0}
@@ -253,5 +347,5 @@ const uit=document.getElementById('uit'); const toggleUI=()=>document.body.class
 tourBtn.onclick=()=>tour?stopTour():startTour();
 canvas.addEventListener('pointerdown',()=>{if(tour)stopTour()}); /* the canvas only, so the UI toggle never interrupts the tour */
 if(new URLSearchParams(location.search).get('tour')!==null) startTour();
-(function loop(now){requestAnimationFrame(loop);if(tour)tickTour(now);else controls.update();sky.position.copy(camera.position);renderer.render(scene,camera)})(0);
+(function loop(now){requestAnimationFrame(loop);if(tour)tickTour(now);else controls.update();sky.position.copy(camera.position);if(rainObj.visible)tickRain(now); if(partyGrp.visible)tickParty(now);renderer.render(scene,camera)})(0);
 </script></body></html>
